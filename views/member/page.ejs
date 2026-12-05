@@ -28,21 +28,65 @@
       <div class="reveal-eyebrow">You're buying for</div>
       <div class="reveal-name">🎁 <%= recipient ? recipient.name : '(not assigned)' %></div>
     </div>
-    <div class="card">
+    <div class="card" id="theirlist">
       <h2><%= recipient ? recipient.name : 'Their' %>'s wishlist</h2>
       <% if (!recipientWishlist.length) { %>
         <p class="muted"><%= recipient ? recipient.name : 'They' %> hasn't added any ideas yet — check back later.</p>
       <% } else { %>
         <ul class="wishlist">
           <% recipientWishlist.forEach(function (it) { %>
-            <li><span class="wl-name">🎀 <%- wlName(it) %></span><% if (it.note) { %><span class="wl-note"><%= it.note %></span><% } %></li>
+            <li><span class="wl-name">🎀 <%- wlName(it) %><% if (santaShare && santaShare.released && santaShare.pickId === it.id) { %> <span class="pick-tag">⭐ Your pick</span><% } %></span><% if (it.note) { %><span class="wl-note"><%= it.note %></span><% } %></li>
           <% }) %>
         </ul>
+      <% } %>
+
+      <% if (santaShare) { %>
+        <div class="share-box">
+          <% if (!santaShare.released) { %>
+            <p><strong>🤝 <%= recipient.name %> has shared this list with <%= santaShare.helper.name %></strong>, who's also getting them a gift.
+              <%= santaShare.helper.name %> can't see it until you've chosen yours. Pick what you're buying, then release the rest so they don't double up.</p>
+          <% } else { %>
+            <p><strong>✅ Released to <%= santaShare.helper.name %>.</strong>
+              <% if (santaShare.pickId && recipientWishlist.some(function (it) { return it.id === santaShare.pickId; })) { %>Your pick is hidden from them.<% } else { %>They can see the whole list.<% } %>
+              Changed your mind? Update your pick below.</p>
+          <% } %>
+          <p class="pick-prompt">👉 Choose the gift you've bought (or are definitely getting). It'll be taken off the list <%= santaShare.helper.name %> sees, so make sure it's the right one.</p>
+          <form method="post" action="/m/<%= member.token %>/share/release" class="pick-form" data-pick-confirm="<%= santaShare.helper.name %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <% recipientWishlist.forEach(function (it) { %>
+              <label class="pick-opt"><input type="radio" name="pick" value="<%= it.id %>" data-name="<%= it.name %>" required <%= santaShare.pickId === it.id ? 'checked' : '' %>> <%= it.name %></label>
+            <% }) %>
+            <label class="pick-opt"><input type="radio" name="pick" value="none" required <%= santaShare.released && !recipientWishlist.some(function (it) { return it.id === santaShare.pickId; }) ? 'checked' : '' %>> I'm getting something that isn't on this list</label>
+            <button class="btn btn-primary" type="submit"><%= santaShare.released ? 'Update my pick' : 'Release the rest to ' + santaShare.helper.name %></button>
+          </form>
+          <p class="muted small"><%= santaShare.helper.name %> won't be told who you are, and <%= recipient.name %> never sees your pick.</p>
+        </div>
       <% } %>
     </div>
   <% } %>
 <% } else if (!closed) { %>
   <div class="banner banner-info">The draw hasn't happened yet. Add your wishlist below so your Secret Santa knows what you'd like!</div>
+<% } %>
+
+<% if (!closed && sharedWithMe.length) { %>
+<div class="card" id="shared">
+  <h2>Lists shared with you 🤝</h2>
+  <% sharedWithMe.forEach(function (sh) { %>
+    <h3 class="shared-name"><%= sh.owner.name %></h3>
+    <% if (!sh.released) { %>
+      <p class="muted">Waiting for <%= sh.owner.name %>'s Secret Santa to choose their gift first, so you don't double up. We'll email you when it's ready.</p>
+    <% } else if (!sh.items.length) { %>
+      <p class="muted">Nothing left on <%= sh.owner.name %>'s list right now — check back later.</p>
+    <% } else { %>
+      <p class="muted small">Their Secret Santa's pick has been taken off, so anything here is fair game.</p>
+      <ul class="wishlist">
+        <% sh.items.forEach(function (it) { %>
+          <li><span class="wl-name">🎀 <%- wlName(it) %></span><% if (it.note) { %><span class="wl-note"><%= it.note %></span><% } %></li>
+        <% }) %>
+      </ul>
+    <% } %>
+  <% }) %>
+</div>
 <% } %>
 
 <% if (!closed) { %>
@@ -80,6 +124,23 @@
     <input type="text" name="item_note" placeholder="Note — size, colour… (optional)" maxlength="500">
     <button class="btn btn-primary" type="submit">+ Add idea</button>
   </form>
+
+  <% if (shareOptions.length) { %>
+  <div class="share-box" id="share">
+    <h3>Share your list with someone 🤝</h3>
+    <p class="muted small">Someone else getting you a present too — a partner, say? Share your list with them. Your Secret Santa
+      picks their gift first, then releases the rest, so nobody doubles up. You won't find out who your Santa is or what they picked.</p>
+    <% if (myHelper) { %><p><strong>Shared with <%= myHelper.name %>.</strong></p><% } %>
+    <form method="post" action="/m/<%= member.token %>/share" class="share-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <select name="helper_id">
+        <option value="">— Not shared —</option>
+        <% shareOptions.forEach(function (o) { %><option value="<%= o.id %>" <%= myHelper && myHelper.id === o.id ? 'selected' : '' %>><%= o.name %></option><% }) %>
+      </select>
+      <button class="btn btn-sm btn-primary" type="submit">Save</button>
+    </form>
+  </div>
+  <% } %>
 </div>
 <% } %>
 

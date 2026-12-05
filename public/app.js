@@ -140,3 +140,18 @@ document.addEventListener('submit', function (e) {
   e.preventDefault();
   showConfirm(form.getAttribute('data-confirm'), function () { form.submit(); });
 });
+
+// Shared lists: before a Santa releases a list, make them confirm exactly which gift they
+// picked, because that item is what gets hidden from the helper.
+document.addEventListener('submit', function (e) {
+  var form = e.target;
+  if (!(form.matches && form.matches('[data-pick-confirm]'))) return;
+  e.preventDefault();
+  var helper = form.getAttribute('data-pick-confirm');
+  var picked = form.querySelector('input[name="pick"]:checked');
+  if (!picked) return;
+  var msg = picked.value === 'none'
+    ? 'You\'re getting something that isn\'t on the list, so nothing will be removed. ' + helper + ' will see the whole list. Is that right?'
+    : 'You\'re getting: "' + picked.getAttribute('data-name') + '".\n\nIt will be taken off the list ' + helper + ' sees. Is that the gift you\'ve chosen?';
+  showConfirm(msg, function () { form.submit(); });
+});

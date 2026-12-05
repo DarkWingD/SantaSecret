@@ -143,7 +143,31 @@ function setAssignments(map) {
   tx([...map.entries()]);
 }
 function clearAssignments(eventId) {
-  db.prepare('UPDATE members SET assigned_to_member_id=NULL, revealed_at=NULL WHERE event_id=?').run(eventId);
+  // A re-draw gives everyone a new Santa, so any pick/release belonged to the old one.
+  db.prepare(`UPDATE members SET assigned_to_member_id=NULL, revealed_at=NULL,
+    share_released_at=NULL, santa_pick_item_id=NULL WHERE event_id=?`).run(eventId);
+}
+
+// ─── Shared lists ────────────────────────────────────────────
+// Owner chooses (or clears, helperId = null) who to share with. Changing it resets the
+// release: the new helper waits for the Santa like the first one did.
+function setShare(ownerId, helperId) {
+  db.prepare('UPDATE members SET share_with_member_id=?, share_released_at=NULL, santa_pick_item_id=NULL WHERE id=?')
+    .run(helperId, ownerId);
+}
+// Santa releases the owner's list to the helper, recording their pick (null = off-list).
+function releaseShare(ownerId, pickItemId) {
+  db.prepare('UPDATE members SET share_released_at=COALESCE(share_released_at, ?), santa_pick_item_id=? WHERE id=?')
+    .run(now(), pickItemId, ownerId);
+}
+// Members who have shared their list with helperId (any release state).
+function listSharedWith(helperId) {
+  return db.prepare('SELECT * FROM members WHERE share_with_member_id=? ORDER BY name').all(helperId);
+}
+// Who buys for ownerId. INTERNAL ONLY — used server-side to email the Santa and to suppress
+// the helper flow when the helper is the Santa. Never render its result to anyone else.
+function santaOf(ownerId) {
+  return db.prepare('SELECT * FROM members WHERE assigned_to_member_id=?').get(ownerId);
 }
 
 // ─── Exclusions ──────────────────────────────────────────────
@@ -230,6 +254,8 @@ module.exports = {
   // members
   addMember, getMember, getMemberByToken, listMembers, countMembers, updateMemberEmail, updateMemberName,
   deleteMember, markOpened, markRevealed, markNotified, setAssignments, clearAssignments,
+  // shared lists
+  setShare, releaseShare, listSharedWith, santaOf,
   // exclusions
   addExclusion, listExclusions, exclusionPairs, deleteExclusion,
   // wishlist

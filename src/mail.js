@@ -95,4 +95,58 @@ async function sendWishlistNudge(event, member) {
   return send({ to: member.email, subject, text, html });
 }
 
-module.exports = { send, notifyAdminNewRequest, notifyRequesterApproved, sendDrawNotification, sendWishlistNudge };
+// Daily digest to a Santa: the person they buy for has added gift ideas. One email per day.
+async function sendWishlistDigest(event, santa, recipientName, items) {
+  const link = `${baseUrl}/m/${santa.token}`;
+  const n = items.length;
+  const subject = `🎁 ${recipientName} added ${n === 1 ? 'a gift idea' : n + ' gift ideas'} to their wishlist`;
+  const text = `Hi ${santa.name},\n\n${recipientName} has added to their wishlist for "${event.name}":\n\n`
+    + items.map((i) => `  • ${i}`).join('\n')
+    + `\n\nSee the full list: ${link}\n\n(This is one automatic email a day, only on days something new is added.)`;
+  const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px">
+    <p>Hi ${esc(santa.name)},</p>
+    <p><strong>${esc(recipientName)}</strong> has added to their wishlist for <strong>${esc(event.name)}</strong>:</p>
+    <ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
+    <p><a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#b02a2a;color:#fff;text-decoration:none;font-weight:600">See their full wishlist</a></p>
+    <p style="color:#889;font-size:13px">One automatic email a day, only on days something new is added. Keep it secret!</p>
+  </div>`;
+  return send({ to: santa.email, subject, text, html });
+}
+
+// To a Santa: the person they buy for has shared their list with a helper (e.g. a partner).
+// The helper can't see it until the Santa picks their gift and releases the rest.
+async function sendShareRequest(event, santa, ownerName, helperName) {
+  const link = `${baseUrl}/m/${santa.token}`;
+  const subject = `🤝 ${ownerName} wants to share their wishlist with ${helperName}`;
+  const text = `Hi ${santa.name},\n\n${ownerName} has shared their wishlist for "${event.name}" with ${helperName}, `
+    + `who is also getting them a gift.\n\n${helperName} can't see it until you've chosen what you're buying. `
+    + `Pick your gift, then release the rest of the list so ${helperName} doesn't double up: ${link}\n\n`
+    + `${helperName} won't be told who you are.`;
+  const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px">
+    <p>Hi ${esc(santa.name)},</p>
+    <p><strong>${esc(ownerName)}</strong> has shared their wishlist for <strong>${esc(event.name)}</strong> with
+      <strong>${esc(helperName)}</strong>, who is also getting them a gift.</p>
+    <p>${esc(helperName)} can't see the list until you've chosen what you're buying. Pick your gift, then release
+      the rest so they don't double up.</p>
+    <p><a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#b02a2a;color:#fff;text-decoration:none;font-weight:600">Pick &amp; release</a></p>
+    <p style="color:#889;font-size:13px">${esc(helperName)} won't be told who you are.</p>
+  </div>`;
+  return send({ to: santa.email, subject, text, html });
+}
+
+// To the helper: the owner's Santa has picked and released the rest of the list.
+async function sendShareReleased(event, helper, ownerName) {
+  const link = `${baseUrl}/m/${helper.token}#shared`;
+  const subject = `🎁 ${ownerName}'s wishlist is ready for you`;
+  const text = `Hi ${helper.name},\n\n${ownerName} shared their wishlist for "${event.name}" with you, and their `
+    + `Secret Santa has now chosen their gift. The rest of the list is yours to pick from: ${link}`;
+  const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px">
+    <p>Hi ${esc(helper.name)},</p>
+    <p><strong>${esc(ownerName)}</strong> shared their wishlist for <strong>${esc(event.name)}</strong> with you,
+      and their Secret Santa has now chosen their gift. The rest of the list is yours to pick from.</p>
+    <p><a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#b02a2a;color:#fff;text-decoration:none;font-weight:600">See ${esc(ownerName)}'s list</a></p>
+  </div>`;
+  return send({ to: helper.email, subject, text, html });
+}
+
+module.exports = { send, sendShareRequest, sendShareReleased, notifyAdminNewRequest, notifyRequesterApproved, sendDrawNotification, sendWishlistNudge, sendWishlistDigest };

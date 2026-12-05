@@ -171,6 +171,17 @@ textarea { min-height: 72px; resize: vertical; }
 .wl-edit summary { list-style: none; display: inline-block; }
 .wl-edit summary::-webkit-details-marker { display: none; }
 .wl-add { display: grid; gap: 8px; }
+/* Shared lists */
+.share-box { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border); }
+.share-box h3, .shared-name { font-weight: 700; margin: 10px 0 4px; }
+.pick-form { display: grid; gap: 6px; margin: 10px 0; }
+.pick-form button { justify-self: start; margin-top: 6px; }
+.pick-prompt { font-weight: 600; margin: 8px 0 0; }
+.modal-text { white-space: pre-line; }
+.pick-opt { display: flex; gap: 8px; align-items: center; }
+.pick-tag { font-size: .75rem; font-weight: 700; color: var(--gold); white-space: nowrap; }
+.share-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.share-form select { flex: 1 1 180px; }
 .wl-add button { justify-self: start; }
 
 /* ── The reveal ─────────────────────────────────────────────── */

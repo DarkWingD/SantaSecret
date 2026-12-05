@@ -70,6 +70,21 @@ CREATE INDEX IF NOT EXISTS idx_wishlist_member ON wishlist_items(member_id);
 CREATE INDEX IF NOT EXISTS idx_excl_event      ON exclusions(event_id);
 `);
 
+// Migration: when this Santa was last emailed a wishlist digest (ISO). ALTER throws if the
+// column exists, which is the normal case after the first run.
+try { db.exec('ALTER TABLE members ADD COLUMN wish_digest_at TEXT'); } catch {}
+
+// Migration: shared lists. A member can share their wishlist with one other member of the
+// same event (e.g. a partner buying a gift outside the draw). Their Santa picks what they're
+// buying first, then releases the rest, so the helper never doubles up on the Santa's gift.
+//   share_with_member_id — set by the list OWNER: who they're sharing with
+//   share_released_at    — set by the owner's SANTA when they release the list
+//   santa_pick_item_id   — the item the Santa is buying (NULL = something not on the list);
+//                          hidden from the helper and never shown to the owner
+for (const col of ['share_with_member_id INTEGER', 'share_released_at TEXT', 'santa_pick_item_id INTEGER']) {
+  try { db.exec(`ALTER TABLE members ADD COLUMN ${col}`); } catch {}
+}
+
 // --- settings helpers ---
 const _getSetting = db.prepare('SELECT value FROM app_settings WHERE key = ?');
 const _setSetting = db.prepare(

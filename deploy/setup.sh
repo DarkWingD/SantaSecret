@@ -38,10 +38,12 @@ echo "==> Installing systemd units"
 install -m0644 deploy/secretsanta.service        /etc/systemd/system/secretsanta.service
 install -m0644 deploy/secretsanta-purge.service  /etc/systemd/system/secretsanta-purge.service
 install -m0644 deploy/secretsanta-purge.timer    /etc/systemd/system/secretsanta-purge.timer
+install -m0644 deploy/secretsanta-wishlist.service /etc/systemd/system/secretsanta-wishlist.service
+install -m0644 deploy/secretsanta-wishlist.timer   /etc/systemd/system/secretsanta-wishlist.timer
 install -m0644 deploy/secretsanta-backup.service /etc/systemd/system/secretsanta-backup.service
 install -m0644 deploy/secretsanta-backup.timer   /etc/systemd/system/secretsanta-backup.timer
 systemctl daemon-reload
-systemctl enable --now secretsanta-purge.timer secretsanta-backup.timer
+systemctl enable --now secretsanta-purge.timer secretsanta-backup.timer secretsanta-wishlist.timer
 
 if [[ "${NEW_ENV:-0}" == "1" ]]; then
   echo
