@@ -93,7 +93,7 @@
       <tbody>
         <% members.forEach(function (mem) { %>
         <tr>
-          <td><%= mem.name %></td>
+          <td><%= mem.name %><% if (mem.not_attending) { %> <span class="badge-na" title="Can't make it — their Santa has the address to post to">📦 Not attending</span><% } %></td>
           <td class="small">
             <form class="inline-form" method="post" action="/organiser/events/<%= event.id %>/members/<%= mem.id %>/email" style="display:flex; gap:4px; align-items:center">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">

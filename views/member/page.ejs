@@ -28,16 +28,48 @@
       <div class="reveal-eyebrow">You're buying for</div>
       <div class="reveal-name">🎁 <%= recipient ? recipient.name : '(not assigned)' %></div>
     </div>
+    <% if (recipient && recipient.not_attending && recipient.postal_address) { %>
+      <div class="post-alert" id="post-alert" role="alert">
+        <div class="post-alert-head">📦 You need to send your gift</div>
+        <p><strong><%= recipient.name %> won't be at the exchange.</strong> Don't bring it on the day — post or deliver it to:</p>
+        <div class="post-address" id="post-address"><%= recipient.postal_address %></div>
+        <button class="btn btn-sm" type="button" data-copy-target="#post-address">Copy address</button>
+        <p class="small">Allow time for delivery<% if (event.exchange_date) { %> so it arrives by <strong><%= fmtDate(event.exchange_date) %></strong><% } %>. Only you can see this address.</p>
+      </div>
+    <% } %>
     <div class="card" id="theirlist">
       <h2><%= recipient ? recipient.name : 'Their' %>'s wishlist</h2>
       <% if (!recipientWishlist.length) { %>
         <p class="muted"><%= recipient ? recipient.name : 'They' %> hasn't added any ideas yet — check back later.</p>
+        <% if (nudge === 'ok') { %>
+          <form method="post" action="/m/<%= member.token %>/nudge" class="nudge-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn btn-sm" type="submit">Nudge <%= recipient.name %> to add some ideas 🔔</button>
+            <span class="muted small">They'll get an email asking for ideas. It won't say who sent it.</span>
+          </form>
+        <% } else if (nudge === 'today') { %>
+          <p class="small">🔔 Nudged ✓ — you can nudge again tomorrow.</p>
+        <% } else if (nudge === 'max') { %>
+          <p class="small">🔔 <%= recipient.name %> has been nudged <%= nudgeMax %> times already.</p>
+        <% } %>
       <% } else { %>
         <ul class="wishlist">
           <% recipientWishlist.forEach(function (it) { %>
             <li><span class="wl-name">🎀 <%- wlName(it) %><% if (santaShare && santaShare.released && santaShare.pickId === it.id) { %> <span class="pick-tag">⭐ Your pick</span><% } %></span><% if (it.note) { %><span class="wl-note"><%= it.note %></span><% } %></li>
           <% }) %>
         </ul>
+      <% } %>
+
+      <% if (ideasFromOthers.length) { %>
+        <div class="share-box">
+          <h3>Ideas from others 💡</h3>
+          <p class="muted small">Gift ideas other people have suggested for <%= recipient.name %>. <%= recipient.name %> can't see these.</p>
+          <ul class="wishlist">
+            <% ideasFromOthers.forEach(function (it) { %>
+              <li><span class="wl-name">💡 <%- wlName(it) %></span><% if (it.note) { %><span class="wl-note"><%= it.note %></span><% } %><span class="wl-note">— suggested by <%= it.by_member_id === member.id ? 'you' : it.by_name %></span></li>
+            <% }) %>
+          </ul>
+        </div>
       <% } %>
 
       <% if (santaShare) { %>
@@ -142,6 +174,65 @@
   </div>
   <% } %>
 </div>
+
+<div class="card" id="attendance">
+  <h2>Can't make it? 📦</h2>
+  <% if (member.not_attending) { %>
+    <div class="banner banner-info">You've said you won't be at the exchange. Your Secret Santa has been given the address below<% if (!drawn) { %> (they'll get it when names are drawn)<% } %>.</div>
+  <% } else { %>
+    <p class="muted small">If you won't be at the exchange, tick the box and say where your gift should be sent. Only your Secret Santa will see the address.</p>
+  <% } %>
+  <form method="post" action="/m/<%= member.token %>/attendance" class="wl-add">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label class="pick-opt"><input type="checkbox" name="not_attending" value="1" <%= member.not_attending ? 'checked' : '' %>> I won't be at the exchange</label>
+    <textarea name="postal_address" rows="3" maxlength="500" placeholder="Address to send my gift to"><%= member.postal_address || '' %></textarea>
+    <button class="btn btn-sm btn-primary" type="submit">Save</button>
+  </form>
+</div>
+
+<% if (shareOptions.length) { %>
+<div class="card" id="suggest">
+  <h2>Got an idea for someone? 💡</h2>
+  <p class="muted small">Know something someone else would love? Suggest it, and their Secret Santa will see it with your name on it.
+    The person it's for won't see it.</p>
+  <form method="post" action="/m/<%= member.token %>/suggest" class="wl-add">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <select name="about_id" required>
+      <option value="">— Who's it for? —</option>
+      <% shareOptions.forEach(function (o) { %><option value="<%= o.id %>"><%= o.name %></option><% }) %>
+    </select>
+    <input type="text" name="item_name" placeholder="Gift idea (required)" maxlength="200" required>
+    <input type="url" name="item_link" placeholder="Link (optional)" maxlength="500">
+    <input type="text" name="item_note" placeholder="Note (optional)" maxlength="500">
+    <button class="btn btn-primary" type="submit">+ Suggest idea</button>
+  </form>
+  <% if (mySuggestions.length) { %>
+    <h3 class="shared-name" style="margin-top:16px">Your suggestions</h3>
+    <div class="wl-mine">
+      <% mySuggestions.forEach(function (it) { %>
+      <div class="wl-item">
+        <div class="wl-main"><div class="wl-name">For <%= it.about_name %>: <%- wlName(it) %></div><% if (it.note) { %><div class="wl-note"><%= it.note %></div><% } %></div>
+        <div class="wl-actions">
+          <details class="wl-edit">
+            <summary class="btn btn-sm">Edit</summary>
+            <form method="post" action="/m/<%= member.token %>/suggest/<%= it.id %>/edit" class="wl-add">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="text" name="item_name" value="<%= it.name %>" maxlength="200" required>
+              <input type="url" name="item_link" value="<%= it.link || '' %>" placeholder="Link (optional)" maxlength="500">
+              <input type="text" name="item_note" value="<%= it.note || '' %>" placeholder="Note (optional)" maxlength="500">
+              <button class="btn btn-sm btn-primary" type="submit">Save</button>
+            </form>
+          </details>
+          <form class="inline-form" method="post" action="/m/<%= member.token %>/suggest/<%= it.id %>/delete" data-confirm="Remove this suggestion?">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-sm btn-danger" title="Remove">✕</button>
+          </form>
+        </div>
+      </div>
+      <% }) %>
+    </div>
+  <% } %>
+</div>
+<% } %>
 <% } %>
 
 <%- include('../partials/foot') %>

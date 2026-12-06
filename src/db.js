@@ -85,6 +85,35 @@ for (const col of ['share_with_member_id INTEGER', 'share_released_at TEXT', 'sa
   try { db.exec(`ALTER TABLE members ADD COLUMN ${col}`); } catch {}
 }
 
+// Migration: Santa → recipient nudges (recipient's columns: when last nudged, how many times).
+for (const col of ['santa_nudged_at TEXT', 'santa_nudge_count INTEGER NOT NULL DEFAULT 0']) {
+  try { db.exec(`ALTER TABLE members ADD COLUMN ${col}`); } catch {}
+}
+
+// Migration: attendance. A member who can't make the exchange gives an address for their
+// Santa to send their gift to. The address is shown ONLY to that member's Santa.
+for (const col of ['not_attending INTEGER NOT NULL DEFAULT 0', 'postal_address TEXT']) {
+  try { db.exec(`ALTER TABLE members ADD COLUMN ${col}`); } catch {}
+}
+
+// Gift ideas one member suggests for another. Only the subject's Santa ever sees them
+// (never the subject, never a shared-list helper). Kept across re-draws: they're about the
+// person, not tied to whoever happens to be buying for them.
+db.exec(`
+CREATE TABLE IF NOT EXISTS suggestions (
+  id               INTEGER PRIMARY KEY,
+  event_id         INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  about_member_id  INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  by_member_id     INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  name             TEXT NOT NULL,
+  link             TEXT,
+  note             TEXT,
+  created_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sugg_about ON suggestions(about_member_id);
+CREATE INDEX IF NOT EXISTS idx_sugg_by    ON suggestions(by_member_id);
+`);
+
 // --- settings helpers ---
 const _getSetting = db.prepare('SELECT value FROM app_settings WHERE key = ?');
 const _setSetting = db.prepare(

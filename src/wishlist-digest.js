@@ -1,6 +1,6 @@
 'use strict';
 // Daily wishlist digest: tells each Santa that the person they are buying for has added gift
-// ideas since the last email, in ONE email per Santa per day however many items were added.
+// ideas (or that someone else suggested ideas for them) since the last email, in ONE email per Santa per day however many items were added.
 //
 //   node src/wishlist-digest.js              send
 //   node src/wishlist-digest.js --dry-run    print who WOULD be emailed (count only), send nothing
@@ -36,8 +36,15 @@ function pending() {
       const items = db.prepare(
         'SELECT name FROM wishlist_items WHERE member_id = ? AND created_at > ? AND created_at <= ? ORDER BY created_at, id'
       ).all(santa.assigned_to_member_id, lower, cutoff).map((r) => r.name);
+      // Ideas other people suggested for the recipient (not ones the Santa suggested themselves).
+      const suggestions = db.prepare(`
+        SELECT s.name, b.name AS by_name FROM suggestions s JOIN members b ON b.id = s.by_member_id
+        WHERE s.about_member_id = ? AND s.by_member_id != ? AND s.created_at > ? AND s.created_at <= ?
+        ORDER BY s.created_at, s.id`).all(santa.assigned_to_member_id, santa.id, lower, cutoff);
       const recipient = db.prepare('SELECT name FROM members WHERE id = ?').get(santa.assigned_to_member_id);
-      if (items.length && recipient) out.push({ ev, santa, recipientName: recipient.name, items, cutoff });
+      if ((items.length || suggestions.length) && recipient) {
+        out.push({ ev, santa, recipientName: recipient.name, items, suggestions, cutoff });
+      }
     }
   }
   return out;
@@ -53,12 +60,12 @@ async function run({ dryRun = false, baseline = false } = {}) {
   const todo = pending();
   if (dryRun) {
     console.log(`[digest] dry run: ${todo.length} Santa(s) would be emailed`);
-    for (const t of todo) console.log(`  event "${t.ev.name}": ${t.santa.name} <${t.santa.email}> — ${t.items.length} new item(s)`);
+    for (const t of todo) console.log(`  event "${t.ev.name}": ${t.santa.name} <${t.santa.email}> — ${t.items.length} new item(s), ${t.suggestions.length} suggestion(s)`);
     return;
   }
   let sent = 0;
   for (const t of todo) {
-    const r = await sendWishlistDigest(t.ev, t.santa, t.recipientName, t.items);
+    const r = await sendWishlistDigest(t.ev, t.santa, t.recipientName, t.items, t.suggestions);
     if (r.ok) {
       db.prepare('UPDATE members SET wish_digest_at = ? WHERE id = ?').run(t.cutoff, t.santa.id);
       sent += 1;

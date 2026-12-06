@@ -176,6 +176,19 @@ textarea { min-height: 72px; resize: vertical; }
 .share-box h3, .shared-name { font-weight: 700; margin: 10px 0 4px; }
 .pick-form { display: grid; gap: 6px; margin: 10px 0; }
 .pick-form button { justify-self: start; margin-top: 6px; }
+.post-alert {
+  margin: 0 0 16px; padding: 16px 18px; border-radius: var(--radius);
+  border: 2px solid var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--card));
+}
+.post-alert-head { font-family: var(--heading-font); font-size: 1.35rem; font-weight: 800; color: var(--danger); margin-bottom: 6px; }
+.post-alert p { margin: 6px 0; }
+.post-address {
+  white-space: pre-line; font-size: 1.1rem; font-weight: 700; margin: 10px 0; padding: 10px 14px;
+  border-radius: 10px; background: var(--card); border: 1px dashed var(--danger);
+}
+.badge-na { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 25%, var(--card)); white-space: nowrap; }
+.nudge-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .pick-prompt { font-weight: 600; margin: 8px 0 0; }
 .modal-text { white-space: pre-line; }
 .pick-opt { display: flex; gap: 8px; align-items: center; }

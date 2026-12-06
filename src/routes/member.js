@@ -4,8 +4,10 @@ const express = require('express');
 const router = express.Router();
 const m = require('../models');
 const config = require('../config');
-const { parseWishlistItem } = require('../validate');
-const { sendShareRequest, sendShareReleased } = require('../mail');
+const { parseWishlistItem, parseAttendance } = require('../validate');
+const { sendShareRequest, sendShareReleased, sendWishlistNudge, sendAttendanceUpdate } = require('../mail');
+
+const SUGGESTIONS_PER_PERSON = 10; // from one suggester, about one person
 
 const editHits = new Map();
 function rateLimited(token) {
@@ -63,11 +65,17 @@ function renderMember(req, res, extra) {
       items: drawn && o.share_released_at ? m.listWishlist(o.id).filter((it) => it.id !== o.santa_pick_item_id) : [],
     }));
 
+  // As a Santa: nudge state (only offered while their list is empty) + ideas from others.
+  const nudge = recipient && !recipientWishlist.length ? m.nudgeState(recipient) : null;
+  const ideasFromOthers = recipient ? m.listSuggestionsAbout(recipient.id) : [];
+
   res.render('member/page', Object.assign({
     title: ev.name, event: ev, member: req.member, drawn,
     closed: ev.status === 'closed',
     recipient, recipientWishlist,
     shareOptions, myHelper, santaShare, sharedWithMe,
+    nudge, nudgeMax: m.NUDGE_MAX, ideasFromOthers,
+    mySuggestions: m.listSuggestionsBy(me.id),
     revealed: Boolean(req.member.revealed_at),
     myWishlist: m.listWishlist(req.member.id),
     error: null,
@@ -156,6 +164,76 @@ router.post('/:token/share/release', loadMember, async (req, res) => {
   m.releaseShare(owner.id, pickId);
   if (firstRelease) await sendShareReleased(req.event, helper, owner.name);
   res.redirect(back);
+});
+
+// ─── Attendance ──────────────────────────────────────────────
+// "I can't make it — send my gift to <address>". Only the member's Santa is told the address.
+router.post('/:token/attendance', loadMember, async (req, res) => {
+  if (req.event.status === 'closed') return res.redirect(`/m/${req.params.token}`);
+  if (rateLimited(req.params.token)) return renderMember(req, res, { error: 'Too many changes just now — please slow down.' });
+  const { errors, data } = parseAttendance(req.body);
+  if (errors.length) return renderMember(req, res, { error: errors.join(' ') });
+  const before = req.member;
+  const changed = Boolean(before.not_attending) !== data.notAttending
+    || (data.notAttending && (before.postal_address || '') !== data.address);
+  if (!changed) return res.redirect(`/m/${req.params.token}#attendance`);
+  m.setAttendance(before.id, data.notAttending, data.address);
+  // Tell the Santa straight away (before the draw there's no Santa yet; the draw email covers it).
+  if (req.event.status === 'drawn') {
+    const santa = m.santaOf(before.id);
+    if (santa) await sendAttendanceUpdate(req.event, santa, before.name, data.notAttending, data.address);
+  }
+  res.redirect(`/m/${req.params.token}#attendance`);
+});
+
+// ─── Santa nudges their recipient ────────────────────────────
+// Same email as the organiser's nudge, so the recipient can't tell who sent it.
+router.post('/:token/nudge', loadMember, async (req, res) => {
+  const back = `/m/${req.params.token}#theirlist`;
+  if (req.event.status !== 'drawn' || !req.member.assigned_to_member_id) return res.redirect(back);
+  const recipient = m.getMember(req.member.assigned_to_member_id);
+  if (!recipient || m.countWishlist(recipient.id) > 0) return res.redirect(back);
+  const state = m.nudgeState(recipient);
+  if (state !== 'ok') return res.redirect(back);
+  const r = await sendWishlistNudge(req.event, recipient);
+  // (disabled = local dev with no mail key: it's logged instead, so let the flow continue)
+  if (!r.ok && !r.disabled) return renderMember(req, res, { error: 'Couldn\'t send the nudge just now — please try again later.' });
+  m.recordNudge(recipient.id);
+  res.redirect(back);
+});
+
+// ─── Suggest gift ideas for someone else ─────────────────────
+function ownSuggestion(req) {
+  const sg = m.getSuggestion(parseInt(req.params.sid, 10));
+  return sg && sg.by_member_id === req.member.id ? sg : null;
+}
+router.post('/:token/suggest', loadMember, (req, res) => {
+  if (req.event.status === 'closed') return res.redirect(`/m/${req.params.token}`);
+  if (rateLimited(req.params.token)) return renderMember(req, res, { error: 'Too many changes just now — please slow down.' });
+  const about = m.getMember(parseInt(String(req.body.about_id || ''), 10));
+  if (!about || about.event_id !== req.member.event_id || about.id === req.member.id) {
+    return renderMember(req, res, { error: 'Pick who the idea is for.' });
+  }
+  if (m.countSuggestionsBy(req.member.id, about.id) >= SUGGESTIONS_PER_PERSON) {
+    return renderMember(req, res, { error: `You've already suggested ${SUGGESTIONS_PER_PERSON} ideas for ${about.name}.` });
+  }
+  const { errors, data } = parseWishlistItem(req.body);
+  if (errors.length) return renderMember(req, res, { error: errors.join(' ') });
+  m.addSuggestion(req.event.id, req.member.id, about.id, data);
+  res.redirect(`/m/${req.params.token}#suggest`);
+});
+router.post('/:token/suggest/:sid/edit', loadMember, (req, res) => {
+  const sg = ownSuggestion(req);
+  if (!sg) return res.redirect(`/m/${req.params.token}#suggest`);
+  const { errors, data } = parseWishlistItem(req.body);
+  if (errors.length) return renderMember(req, res, { error: errors.join(' ') });
+  m.updateSuggestion(sg.id, data);
+  res.redirect(`/m/${req.params.token}#suggest`);
+});
+router.post('/:token/suggest/:sid/delete', loadMember, (req, res) => {
+  const sg = ownSuggestion(req);
+  if (sg) m.deleteSuggestion(sg.id);
+  res.redirect(`/m/${req.params.token}#suggest`);
 });
 
 module.exports = router;

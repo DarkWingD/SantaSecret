@@ -148,6 +148,49 @@ function clearAssignments(eventId) {
     share_released_at=NULL, santa_pick_item_id=NULL WHERE event_id=?`).run(eventId);
 }
 
+// ─── Attendance ──────────────────────────────────────────────
+function setAttendance(memberId, notAttending, address) {
+  db.prepare('UPDATE members SET not_attending=?, postal_address=? WHERE id=?')
+    .run(notAttending ? 1 : 0, notAttending ? address : null, memberId);
+}
+
+// ─── Santa nudges ────────────────────────────────────────────
+const NUDGE_GAP_MS = 24 * 3600 * 1000;
+const NUDGE_MAX = 3;
+// Nudge state for a recipient: 'ok' | 'today' (one in the last 24h) | 'max' (used them all).
+function nudgeState(recipient) {
+  if ((recipient.santa_nudge_count || 0) >= NUDGE_MAX) return 'max';
+  if (recipient.santa_nudged_at && Date.now() - Date.parse(recipient.santa_nudged_at) < NUDGE_GAP_MS) return 'today';
+  return 'ok';
+}
+function recordNudge(recipientId) {
+  db.prepare('UPDATE members SET santa_nudged_at=?, santa_nudge_count=santa_nudge_count+1 WHERE id=?').run(now(), recipientId);
+}
+
+// ─── Suggestions (ideas for someone else) ────────────────────
+function addSuggestion(eventId, byId, aboutId, { name, link, note }) {
+  db.prepare('INSERT INTO suggestions(event_id, about_member_id, by_member_id, name, link, note, created_at) VALUES(?,?,?,?,?,?,?)')
+    .run(eventId, aboutId, byId, name, link || null, note || null, now());
+}
+function getSuggestion(id) { return db.prepare('SELECT * FROM suggestions WHERE id=?').get(id); }
+function updateSuggestion(id, { name, link, note }) {
+  db.prepare('UPDATE suggestions SET name=?, link=?, note=? WHERE id=?').run(name, link || null, note || null, id);
+}
+function deleteSuggestion(id) { db.prepare('DELETE FROM suggestions WHERE id=?').run(id); }
+function countSuggestionsBy(byId, aboutId) {
+  return db.prepare('SELECT COUNT(*) n FROM suggestions WHERE by_member_id=? AND about_member_id=?').get(byId, aboutId).n;
+}
+// For the subject's Santa: ideas about this person, with who suggested each.
+function listSuggestionsAbout(aboutId) {
+  return db.prepare(`SELECT s.*, b.name AS by_name FROM suggestions s JOIN members b ON b.id=s.by_member_id
+    WHERE s.about_member_id=? ORDER BY s.created_at, s.id`).all(aboutId);
+}
+// For the suggester: what they've suggested, and for whom.
+function listSuggestionsBy(byId) {
+  return db.prepare(`SELECT s.*, a.name AS about_name FROM suggestions s JOIN members a ON a.id=s.about_member_id
+    WHERE s.by_member_id=? ORDER BY a.name, s.created_at, s.id`).all(byId);
+}
+
 // ─── Shared lists ────────────────────────────────────────────
 // Owner chooses (or clears, helperId = null) who to share with. Changing it resets the
 // release: the new helper waits for the Santa like the first one did.
@@ -207,7 +250,7 @@ function countWishlist(memberId) { return db.prepare('SELECT COUNT(*) n FROM wis
 // Member status for the organiser dashboard (NO assignment mapping).
 function memberStatus(eventId) {
   return db.prepare(`
-    SELECT m.id, m.name, m.email, m.opened_at, m.revealed_at, m.notified_at,
+    SELECT m.id, m.name, m.email, m.opened_at, m.revealed_at, m.notified_at, m.not_attending,
            (SELECT COUNT(*) FROM wishlist_items w WHERE w.member_id=m.id) AS wishlist_count
     FROM members m WHERE m.event_id=? ORDER BY m.created_at, m.id
   `).all(eventId);
@@ -256,6 +299,11 @@ module.exports = {
   deleteMember, markOpened, markRevealed, markNotified, setAssignments, clearAssignments,
   // shared lists
   setShare, releaseShare, listSharedWith, santaOf,
+  setAttendance,
+  // nudges + suggestions
+  nudgeState, recordNudge, NUDGE_MAX,
+  addSuggestion, getSuggestion, updateSuggestion, deleteSuggestion, countSuggestionsBy,
+  listSuggestionsAbout, listSuggestionsBy,
   // exclusions
   addExclusion, listExclusions, exclusionPairs, deleteExclusion,
   // wishlist

@@ -51,4 +51,13 @@ function parseWishlistItem(body) {
   return { errors, data: { name, link, note } };
 }
 
-module.exports = { cleanStr, isEmail, parseEventForm, parseMember, parseWishlistItem };
+// Attendance form: if not attending, an address to send the gift to is required.
+function parseAttendance(body) {
+  const notAttending = body.not_attending === '1';
+  const address = cleanStr(body.postal_address, 500).replace(/\r\n/g, '\n') || null;
+  const errors = [];
+  if (notAttending && !address) errors.push('Add the address your Secret Santa should send your gift to.');
+  return { errors, data: { notAttending, address: notAttending ? address : null } };
+}
+
+module.exports = { parseAttendance, cleanStr, isEmail, parseEventForm, parseMember, parseWishlistItem };

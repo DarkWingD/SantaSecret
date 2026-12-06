@@ -66,11 +66,12 @@ async function notifyRequesterApproved(org) {
 }
 
 // The big one: on draw, each member is emailed WHO THEY'RE BUYING FOR + their link.
-async function sendDrawNotification(event, member, recipientName) {
+async function sendDrawNotification(event, member, recipientName, postTo = null) {
   const link = `${baseUrl}/m/${member.token}`;
   const subject = `🎁 You're in "${event.name}" — here's who you got`;
   const text = `Hi ${member.name},\n\nThe draw for "${event.name}" is done!\n\n`
     + `YOU'RE BUYING FOR: ${recipientName}\n\n`
+    + (postTo ? `${recipientName} can't make it to the exchange — please send your gift to:\n${postTo}\n\n` : '')
     + `Open your page to see their wishlist and add your own ideas: ${link}`;
   const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px">
     <p>Hi ${esc(member.name)},</p>
@@ -80,6 +81,8 @@ async function sendDrawNotification(event, member, recipientName) {
       <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.85">You're buying for</div>
       <div style="font-size:26px;font-weight:800;margin-top:4px">🎁 ${esc(recipientName)}</div>
     </div>
+    ${postTo ? `<p>📦 <strong>${esc(recipientName)} can't make it to the exchange</strong> — please send your gift to:</p>
+    <p style="white-space:pre-line;padding:10px 14px;border-left:3px solid #b02a2a;background:#faf6ee">${esc(postTo)}</p>` : ''}
     <p><a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#b02a2a;color:#fff;text-decoration:none;font-weight:600">See their wishlist &amp; add yours</a></p>
     <p style="color:#889;font-size:13px">Keep it secret — this is just for you!</p>
   </div>`;
@@ -95,22 +98,28 @@ async function sendWishlistNudge(event, member) {
   return send({ to: member.email, subject, text, html });
 }
 
-// Daily digest to a Santa: the person they buy for has added gift ideas. One email per day.
-async function sendWishlistDigest(event, santa, recipientName, items) {
+// Daily digest to a Santa: the person they buy for added gift ideas, and/or other people
+// suggested ideas for them. One email per day at most.
+async function sendWishlistDigest(event, santa, recipientName, items, suggestions = []) {
   const link = `${baseUrl}/m/${santa.token}`;
-  const n = items.length;
-  const subject = `🎁 ${recipientName} added ${n === 1 ? 'a gift idea' : n + ' gift ideas'} to their wishlist`;
-  const text = `Hi ${santa.name},\n\n${recipientName} has added to their wishlist for "${event.name}":\n\n`
-    + items.map((i) => `  • ${i}`).join('\n')
-    + `\n\nSee the full list: ${link}\n\n(This is one automatic email a day, only on days something new is added.)`;
+  const n = items.length; const k = suggestions.length;
+  const subject = n
+    ? `🎁 ${recipientName} added ${n === 1 ? 'a gift idea' : n + ' gift ideas'} to their wishlist`
+    : `💡 New gift ${k === 1 ? 'idea' : 'ideas'} for ${recipientName}`;
+  const textParts = [`Hi ${santa.name},\n`];
+  if (n) textParts.push(`${recipientName} has added to their wishlist for "${event.name}":\n\n` + items.map((i) => `  • ${i}`).join('\n') + '\n');
+  if (k) textParts.push(`Other people have suggested ideas for ${recipientName}:\n\n` + suggestions.map((sg) => `  • ${sg.name} (from ${sg.by_name})`).join('\n') + '\n');
+  textParts.push(`See everything: ${link}\n\n(This is one automatic email a day, only on days something new is added.)`);
   const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px">
     <p>Hi ${esc(santa.name)},</p>
-    <p><strong>${esc(recipientName)}</strong> has added to their wishlist for <strong>${esc(event.name)}</strong>:</p>
-    <ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
-    <p><a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#b02a2a;color:#fff;text-decoration:none;font-weight:600">See their full wishlist</a></p>
+    ${n ? `<p><strong>${esc(recipientName)}</strong> has added to their wishlist for <strong>${esc(event.name)}</strong>:</p>
+    <ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
+    ${k ? `<p>💡 Other people have suggested ideas for <strong>${esc(recipientName)}</strong>:</p>
+    <ul>${suggestions.map((sg) => `<li>${esc(sg.name)} <span style="color:#778">— from ${esc(sg.by_name)}</span></li>`).join('')}</ul>` : ''}
+    <p><a href="${link}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#b02a2a;color:#fff;text-decoration:none;font-weight:600">See everything</a></p>
     <p style="color:#889;font-size:13px">One automatic email a day, only on days something new is added. Keep it secret!</p>
   </div>`;
-  return send({ to: santa.email, subject, text, html });
+  return send({ to: santa.email, subject, text: textParts.join('\n'), html });
 }
 
 // To a Santa: the person they buy for has shared their list with a helper (e.g. a partner).
@@ -149,4 +158,27 @@ async function sendShareReleased(event, helper, ownerName) {
   return send({ to: helper.email, subject, text, html });
 }
 
-module.exports = { send, sendShareRequest, sendShareReleased, notifyAdminNewRequest, notifyRequesterApproved, sendDrawNotification, sendWishlistNudge, sendWishlistDigest };
+// To a Santa: the person they buy for changed their attendance / address.
+async function sendAttendanceUpdate(event, santa, recipientName, notAttending, address) {
+  const link = `${baseUrl}/m/${santa.token}`;
+  const subject = notAttending
+    ? `📦 ${recipientName} can't make it — where to send your gift`
+    : `🎄 ${recipientName} will be at the exchange after all`;
+  const text = notAttending
+    ? `Hi ${santa.name},\n\n${recipientName} can't make it to "${event.name}". Please send your gift to:\n\n${address}\n\nYour page: ${link}`
+    : `Hi ${santa.name},\n\n${recipientName} will be at "${event.name}" after all, so you can bring your gift on the day.\n\nYour page: ${link}`;
+  const html = notAttending
+    ? `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px">
+    <p>Hi ${esc(santa.name)},</p>
+    <p><strong>${esc(recipientName)}</strong> can't make it to <strong>${esc(event.name)}</strong>. Please send your gift to:</p>
+    <p style="white-space:pre-line;padding:10px 14px;border-left:3px solid #b02a2a;background:#faf6ee">${esc(address)}</p>
+    <p><a href="${link}">Open your Secret Santa page</a></p>
+    <p style="color:#889;font-size:13px">Keep it secret — only you have this address.</p></div>`
+    : `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px">
+    <p>Hi ${esc(santa.name)},</p>
+    <p><strong>${esc(recipientName)}</strong> will be at <strong>${esc(event.name)}</strong> after all, so you can bring your gift on the day.</p>
+    <p><a href="${link}">Open your Secret Santa page</a></p></div>`;
+  return send({ to: santa.email, subject, text, html });
+}
+
+module.exports = { sendAttendanceUpdate, send, sendShareRequest, sendShareReleased, notifyAdminNewRequest, notifyRequesterApproved, sendDrawNotification, sendWishlistNudge, sendWishlistDigest };

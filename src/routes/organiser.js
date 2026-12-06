@@ -155,11 +155,11 @@ router.post('/events/:id/draw', loadOwnedEvent, async (req, res) => {
   m.setAssignments(result.assignments);
   m.markDrawn(req.event.id);
 
-  const nameById = new Map(members.map((x) => [x.id, x.name]));
+  const byId = new Map(members.map((x) => [x.id, x]));
   let sent = 0; let capped = false;
   for (const mem of members) {
-    const recipientName = nameById.get(result.assignments.get(mem.id));
-    const r = await sendDrawNotification(req.event, mem, recipientName);
+    const rec = byId.get(result.assignments.get(mem.id));
+    const r = await sendDrawNotification(req.event, mem, rec.name, rec.not_attending ? rec.postal_address : null);
     if (r.ok) { m.markNotified(mem.id); sent += 1; }
     if (r.limit || r.blocked) { capped = true; break; }
     await sleep(550);
@@ -176,14 +176,15 @@ router.post('/events/:id/resend-unnotified', loadOwnedEvent, async (req, res) =>
   if (emailBlocked()) return res.redirect(back(req, '?err=' + q('Email is paused this month (monthly limit reached).')));
   const pending = m.membersUnnotified(req.event.id);
   if (!pending.length) return res.redirect(back(req, '?msg=' + q('Everyone has already been emailed their match.')));
-  const nameById = new Map(m.listMembers(req.event.id).map((x) => [x.id, x.name]));
+  const byId = new Map(m.listMembers(req.event.id).map((x) => [x.id, x]));
   let sent = 0; let failed = 0; let skipped = 0; let capped = false;
   for (const mem of pending) {
-    const recipientName = nameById.get(mem.assigned_to_member_id);
+    const rec = byId.get(mem.assigned_to_member_id);
+    const recipientName = rec && rec.name;
     // Recipient deleted since the draw: sending would email "undefined" and
     // wrongly mark it delivered. Skip; the re-draw banner covers these.
     if (!recipientName) { skipped += 1; continue; }
-    const r = await sendDrawNotification(req.event, mem, recipientName);
+    const r = await sendDrawNotification(req.event, mem, recipientName, rec.not_attending ? rec.postal_address : null);
     if (r.ok) { m.markNotified(mem.id); sent += 1; }
     else if (r.limit || r.blocked) { capped = true; break; }
     else { failed += 1; }
